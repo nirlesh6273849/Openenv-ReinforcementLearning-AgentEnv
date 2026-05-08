@@ -10,6 +10,7 @@ Rewards are normalized to [0.0, 1.0] and computed per step.
 """
 
 import copy
+import random
 import uuid
 from typing import Any
 
@@ -203,15 +204,71 @@ class WarehouseEnvironment:
         }
 
     def reset(self) -> dict:
-        """Start a fresh episode for the current mode."""
+        """Start a fresh episode with randomized grid and product order."""
         self._episode_id = str(uuid.uuid4())
         self._step_count = 0
         self._done = False
-        self._grid = copy.deepcopy(self._task_config.get("initial_grid", []))
+
+        # Generate a fresh randomized grid instead of reusing the static one
+        self._grid = self._generate_random_grid()
+
+        # Shuffle product order so episodes are non-deterministic
         self._products_queue = list(self._task_config.get("products", []))
+        random.shuffle(self._products_queue)
+
         self._placed_products = []
 
         return self._get_rl_observation("Episode started.")
+
+    # ── RANDOM GRID GENERATORS ───────────────────────────────────────
+
+    def _generate_random_grid(self) -> list:
+        """Generate a randomized grid based on the current mode."""
+        if self._mode == "easy":
+            return self._random_grid_easy()
+        elif self._mode == "medium":
+            return self._random_grid_medium()
+        elif self._mode == "hard":
+            return self._random_grid_hard()
+        return copy.deepcopy(self._task_config.get("initial_grid", []))
+
+    def _random_grid_easy(self) -> list:
+        """5x5 grid with 2-4 randomly placed blocked cells."""
+        rows, cols = self._grid_shape
+        grid = [[0] * cols for _ in range(rows)]
+        num_blocked = random.randint(2, 4)
+        all_cells = [(r, c) for r in range(rows) for c in range(cols)]
+        blocked = random.sample(all_cells, num_blocked)
+        for r, c in blocked:
+            grid[r][c] = -1
+        return grid
+
+    def _random_grid_medium(self) -> list:
+        """6x6 grid with 0-3 randomly placed obstacles."""
+        rows, cols = self._grid_shape
+        grid = [[0] * cols for _ in range(rows)]
+        num_blocked = random.randint(0, 3)
+        if num_blocked > 0:
+            all_cells = [(r, c) for r in range(rows) for c in range(cols)]
+            blocked = random.sample(all_cells, num_blocked)
+            for r, c in blocked:
+                grid[r][c] = -1
+        return grid
+
+    def _random_grid_hard(self) -> list:
+        """4x4x3 grid — always empty but randomize heat and electrical zones."""
+        rows, cols, levels = self._grid_shape
+        grid = [[[0] * cols for _ in range(rows)] for _ in range(levels)]
+
+        # Randomize zone positions for this episode
+        possible_zones = [
+            [r, c, l] for r in range(rows) for c in range(cols) for l in range(levels - 1)
+        ]
+        random.shuffle(possible_zones)
+        self._task_config["heat_zones"] = possible_zones[:random.randint(2, 4)]
+        self._task_config["electrical_zones"] = possible_zones[4:4 + random.randint(2, 4)]
+
+        return grid
 
     def step(self, action: dict) -> tuple[dict, float, bool, dict]:
         """Place the next product at the given position."""
