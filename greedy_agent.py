@@ -4,7 +4,7 @@ Greedy Agent Verification
 For each product, evaluates ALL valid empty cells, picks the one with the
 highest reward, and places it there. This simulates what a well-trained RL
 model should converge toward. Shows step-by-step decisions + final grid.
-"""
+""" 
 
 import copy
 
